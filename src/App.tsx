@@ -109,7 +109,7 @@ const MariebLogo: React.FC = () => (
 
 /* ===================== WORKFLOW ICONS ===================== */
 const WorkflowIcon: React.FC<{ type: string }> = ({ type }) => {
-  if (type === 'PoolBrain') {
+  if (type === 'PoolIntelligence') {
     return (
       <svg
         viewBox="0 0 24 24"
@@ -349,7 +349,7 @@ const SOLUTIONS = [
     summary:
       'Generate and optimize blogs, ads, landing pages, email, and SEO in your brand’s voice.',
     detail:
-      'AI keeps campaigns consistent and on-message. With a light PoolBrain.ai integration, content learns from past project results, seasonality, and product language—so every touchpoint feels authentic and current.',
+      'AI keeps campaigns consistent and on-message. With Marieb Pool Intelligence™ in the loop, content learns from past project results, seasonality, and product language—so every touchpoint feels authentic and current.',
     pillar: 'Customer & Market Insights',
     icon: '📈',
   },
@@ -359,7 +359,7 @@ const SOLUTIONS = [
     summary:
       'Domain-specifc outreach, decks, objection handling, and follow-ups connected to your CRM, with ai dashboards and bots.',
     detail:
-      'Turn your pipeline into a living playbook. Emails and decks adapt to lead type and season, while PoolBrain.ai quietly surfaces patterns from wins, demos, and quotes.',
+      'Turn your pipeline into a living playbook. Emails and decks adapt to lead type and season, while Marieb Pool Intelligence™ quietly surfaces patterns from wins, demos, and quotes.',
     pillar: 'Market & Economics',
     icon: '🤝',
   },
@@ -369,7 +369,7 @@ const SOLUTIONS = [
     summary:
       'Knowledge bases, smart FAQs, and custom ai chat representatives that stay on-brand and on-topic.',
     detail:
-      'Summarize tickets, spot recurring issues, and draft proactive guidance. PoolBrain.ai logs insights so service and warranty teams get ahead of problems.',
+      'Summarize tickets, spot recurring issues, and draft proactive guidance. Marieb Pool Intelligence™ logs insights so service and warranty teams get ahead of problems.',
     pillar: 'Service & Maintenance',
     icon: '🛟',
   },
@@ -379,7 +379,7 @@ const SOLUTIONS = [
     summary:
       'Turn raw notes and field reports into clear insights, release notes, and training.',
     detail:
-      'Close the loop between field and factory. PoolBrain.ai correlates substrate, climate, and install feedback for better product decisions.',
+      'Close the loop between field and factory. Marieb Pool Intelligence™ correlates substrate, climate, and install feedback for better product decisions.',
     pillar: 'Construction & Engineering',
     icon: '🧩',
   },
@@ -389,7 +389,7 @@ const SOLUTIONS = [
     summary:
       'Faster JDs, offers, onboarding, and culture communications with consistent tone.',
     detail:
-      'Standardize hiring while preserving your voice. PoolBrain.ai helps align training and policy docs with how your teams actually operate.',
+      'Standardize hiring while preserving your voice. Marieb Pool Intelligence™ helps align training and policy docs with how your teams actually operate.',
     pillar: 'Workforce & Training',
     icon: '🧑‍💼',
   },
@@ -398,7 +398,7 @@ const SOLUTIONS = [
     title: 'Operations & Project Management',
     summary: 'Auto-written SOPs, daily logs, meeting notes, and live dashboard sync.',
     detail:
-      'From excavation to fill day, status stays visible without extra admin. PoolBrain.ai adds historical context so schedules and budgets are evidence-based.',
+      'From excavation to fill day, status stays visible without extra admin. Marieb Pool Intelligence™ adds historical context so schedules and budgets are evidence-based.',
     pillar: 'Construction & Logistics',
     icon: '🗂️',
   },
@@ -407,7 +407,7 @@ const SOLUTIONS = [
     title: 'Data & Analytics',
     summary: 'Translate KPIs into narratives, visuals, and executive-ready summaries.',
     detail:
-      'No data scientist required. PoolBrain.ai unifies sources (sales, weather, material usage) so every metric is traceable and decision-ready.',
+      'No data scientist required. Marieb Pool Intelligence™ unifies sources (sales, weather, material usage) so every metric is traceable and decision-ready.',
     pillar: 'Market & Economics',
     icon: '📊',
   },
@@ -416,7 +416,7 @@ const SOLUTIONS = [
     title: 'Executive Communications',
     summary: 'Investor updates, press releases, and strategy briefs that stay precise.',
     detail:
-      'Leadership messaging remains consistent and verifiable—grounded in current data flowing through PoolBrain.ai.',
+      'Leadership messaging remains consistent and verifiable—grounded in current data flowing through Marieb Pool Intelligence™.',
     pillar: 'Regulatory & Strategy',
     icon: '🏛️',
   },
@@ -425,7 +425,7 @@ const SOLUTIONS = [
     title: 'Learning & Development',
     summary: 'Convert SOPs and manuals into micro-lessons, step-throughs, and quizzes.',
     detail:
-      'Training reflects real installs. PoolBrain.ai enriches modules with examples from your successful jobs and verified outcomes.',
+      'Training reflects real installs. Marieb Pool Intelligence™ enriches modules with examples from your successful jobs and verified outcomes.',
     pillar: 'Knowledge & Training',
     icon: '🎓',
   },
@@ -477,9 +477,7 @@ const SolutionsSection: React.FC = () => {
           Native AI for Swimming Pool and Outdoor Living Businesses
         </h2>
         <p className="text-slate-700 max-w-2xl mx-auto">
-          We integrate an open ecosystem—Jasper, OpenAI, Gemini, Claude—on top of your systems. A
-          light PoolBrain.ai layer quietly keeps teams aligned with what’s working in the factory,
-          field, and office.
+          We integrate an open ecosystem—including OpenAI, Gemini, Claude, and purpose-built tools—on top of your systems. Marieb Pool Intelligence™, our in-house swimming pool model, keeps teams aligned with what is actually working in the factory, field, and office.
         </p>
       </header>
 
@@ -539,7 +537,7 @@ const SolutionsSection: React.FC = () => {
       </ul>
 
       <footer className="max-w-6xl mx-auto mt-8 flex flex-wrap items-center justify-start gap-2 reveal opacity-0 translate-y-3 transition">
-        {['Open Ecosystem', 'In-Field AI™', 'SignalFlow™', 'PoolBrain.ai (light)'].map((chip) => (
+        {['Open Ecosystem', 'In-Field AI™', 'SignalFlow™', 'Marieb Pool Intelligence™'].map((chip) => (
           <span
             key={chip}
             className="text-xs text-slate-700 bg-white/70 border border-slate-200 rounded-full px-3 py-1"
@@ -1005,7 +1003,7 @@ export default function MariebSiteLight() {
     </h1>
 
     <p className="text-base md:text-lg text-slate-700 mb-8 md:mb-12 max-w-2xl">
-      Marieb builds AI-powered SaaS platforms and custom applications that eliminate operational bottlenecks—while advancing the swimming pool industry through PoolBrain.ai, builder development, commercial integration strategy, media collaboration, and regulatory guidance.
+      Marieb builds AI-powered SaaS platforms and custom applications that eliminate operational bottlenecks—while advancing the swimming pool industry through our in-house pool intelligence model, builder development, commercial integration strategy, media collaboration, and regulatory guidance.
     </p>
 
     <div className="flex flex-col sm:flex-row gap-3">
@@ -1093,9 +1091,9 @@ export default function MariebSiteLight() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
             {[
               {
-                title: 'PoolBrain.ai',
-                desc: 'Our domain intelligence layer that learns from past installs, climate, materials, and service logs—so every decision uses field truth.',
-                icon: 'PoolBrain',
+                title: 'Marieb Pool Intelligence™',
+                desc: 'Our in-house swimming pool AI model learns from installations, climate, materials, codes, equipment, chemistry, and service history—turning field experience into usable intelligence.',
+                icon: 'PoolIntelligence',
               },
               {
                 title: 'SignalFlow™',
