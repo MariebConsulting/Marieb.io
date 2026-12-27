@@ -11,7 +11,15 @@ const str = (v,max) => typeof v==='string' ? v.trim().slice(0,max) : '';
 function redact(s){return s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email omitted]').replace(/(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g,'[phone omitted]');}
 function sign(obj){ const payload=Buffer.from(JSON.stringify(obj)).toString('base64url'); const sig=createHmac('sha256',process.env.XAI_API_KEY).update('marieb-liaison-v1:'+payload).digest('base64url');return payload+'.'+sig}
 function readToken(t){if(typeof t!=='string'||t.length>5000)return null;try{const [payload,sig,extra]=t.split('.');if(extra||!payload||!sig)return null;const want=createHmac('sha256',process.env.XAI_API_KEY).update('marieb-liaison-v1:'+payload).digest();const got=Buffer.from(sig,'base64url');if(got.length!==want.length||!timingSafeEqual(got,want))return null; const obj=JSON.parse(Buffer.from(payload,'base64url'));return obj.exp>Date.now()&&areas.has(obj.area)&&Number.isInteger(obj.turns)&&typeof obj.summary==='string'?obj:null;}catch{return null}}
-function allow(ip,action){const now=Date.now();for(const [key,v] of buckets)if(v.until<now)buckets.delete(key);if(buckets.size>5000)return false;const key=ip+':'+action;let v=buckets.get(key);if(!v||v.until<now){v={count:0,until:now+60000};buckets.set(key,v)} v.count++;return v.count<=(action==='submit'?3:12)}
+function allow(ip,action){const now=Date.now();for(const [key,v] of buckets)if(v.until<now)buckets.delete(key);if(buckets.size>5000)return false;const key=ip+':'+action;let v=buckets.get(key);if(!v||v.until<now){v={count:0,until:now+60000};buckets.set(key,v)} v.count++;return v.count<=(action==='chat'?12:3)}
+function turnstileConfig(){return {siteKey:process.env.TURNSTILE_SITE_KEY||'',required:Boolean(process.env.TURNSTILE_SECRET_KEY||process.env.TURNSTILE_SITE_KEY)}}
+async function verifyTurnstile(body,ip,origin){
+ const config=turnstileConfig();if(!config.required)return true;
+ if(!config.siteKey||!process.env.TURNSTILE_SECRET_KEY||typeof body.turnstileToken!=='string'||!body.turnstileToken||body.turnstileToken.length>2048)return false;
+ try{const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:process.env.TURNSTILE_SECRET_KEY,response:body.turnstileToken,remoteip:ip}),signal:AbortSignal.timeout(8000)});
+ const result=await response.json();return response.ok&&result.success===true&&result.action==='marieb_liaison'&&result.hostname===new URL(origin).hostname;
+ }catch{return false}
+}
 function json(res,status,body){return res.status(status).json(body)}
 export default async function handler(req,res){
  const origin=req.headers.origin;
@@ -19,17 +27,18 @@ export default async function handler(req,res){
  res.setHeader('Vary','Origin');
  if(origins.has(origin)){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Methods','POST, GET, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');}
  if(req.method==='OPTIONS')return origins.has(origin)?res.status(204).end():json(res,403,{error:'Origin not allowed.'});
- if(req.method==='GET')return json(res,200,{service:'Marieb Project Liaison',configured:Boolean(process.env.XAI_API_KEY),deliveryEnabled:process.env.LEAD_DELIVERY_ENABLED==='true'});
+ if(req.method==='GET')return json(res,200,{service:'Marieb Project Liaison',configured:Boolean(process.env.XAI_API_KEY),deliveryEnabled:process.env.LEAD_DELIVERY_ENABLED==='true',turnstile:turnstileConfig()});
  if(!origins.has(origin))return json(res,403,{error:'Origin not allowed.'});
  if(req.method!=='POST')return json(res,405,{error:'Method not allowed.'});
- if(!process.env.XAI_API_KEY)return json(res,503,{error:'Liaison is temporarily unavailable. Please email Dan directly.'});
  let body;
  try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;if(!body||typeof body!=='object'||Array.isArray(body)||Buffer.byteLength(JSON.stringify(body))>16000)throw Error();}catch{return json(res,400,{error:'Invalid request.'});}
- const action=body.action; if(!['chat','submit'].includes(action))return json(res,400,{error:'Invalid action.'});
+ const action=body.action; if(!['chat','submit','submit_plain'].includes(action))return json(res,400,{error:'Invalid action.'});
  const ip=String(req.headers['x-vercel-forwarded-for']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
- if(!allow(ip,action))return json(res,429,{error:'Please wait a minute before trying again.'});
+ if(!allow(ip,action==='chat'?'chat':'submit'))return json(res,429,{error:'Please wait a minute before trying again.'});
  if(body.website)return json(res,400,{error:'Invalid request.'});
+ if(!await verifyTurnstile(body,ip,origin))return json(res,403,{error:'Verification could not be completed. Please try again or email Dan directly.'});
  if(action==='chat'){
+   if(!process.env.XAI_API_KEY)return json(res,503,{error:'AI assistance is temporarily unavailable. You can still send your inquiry.'});
    if(!areas.has(body.area))return json(res,400,{error:'Choose an interest first.'});
    const message=redact(str(body.message,1100));if(!message)return json(res,400,{error:'Enter a question or describe an opportunity.'});
    const prior=body.token?readToken(body.token):null;
@@ -46,15 +55,17 @@ export default async function handler(req,res){
      return json(res,200,{reply,summary,token,ready:result.ready===true||turns===MAX_TURNS,turns,deliveryEnabled:process.env.LEAD_DELIVERY_ENABLED==='true'});
    }catch(err){console.error('Grok processing failed',err?.name);return json(res,502,{error:'Unable to continue right now. Please try again or email Dan directly.'});}
  }
- const prior=readToken(body.token);
- if(!prior||Date.now()-prior.created<1000||body.approved!==true)return json(res,400,{error:'Review the brief and confirm before sending.'});
+ const plain=action==='submit_plain';
+ const prior=plain?null:(process.env.XAI_API_KEY?readToken(body.token):null);
+ if((plain?!areas.has(body.area):!prior||Date.now()-prior.created<1000)||body.approved!==true)return json(res,400,{error:'Review the brief and confirm before sending.'});
  if(process.env.LEAD_DELIVERY_ENABLED!=='true')return json(res,503,{error:'Automatic delivery is not enabled yet. Use the email option to contact Dan directly.'});
  const name=str(body.name,120),email=str(body.email,200),company=str(body.company,150),summary=redact(str(body.summary,1800));
  if(!name||!summary||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/[\r\n]/.test(name+email))return json(res,400,{error:'Enter a name, valid email address and a project brief.'});
  try{
    const labels={custom:'Custom application',pool:'PoolPro',manufacturer:'Product intelligence',recovery:'Recovery software',idea:'New idea'};
-   const delivery=await fetch('https://formspree.io/f/mykkzlvy',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,email,company,subject:'Marieb.io | New project inquiry',interest:labels[prior.area],friction:summary,reference:prior.id,source:'Marieb Project Liaison'}),signal:AbortSignal.timeout(12000)});
+   const reference=prior?.id||randomUUID();
+   const delivery=await fetch('https://formspree.io/f/mykkzlvy',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,email,company,subject:'Marieb.io | New project inquiry',interest:labels[plain?body.area:prior.area],friction:summary,reference,source:plain?'Marieb Direct Inquiry':'Marieb Project Liaison'}),signal:AbortSignal.timeout(12000)});
    if(!delivery.ok){console.error('Formspree upstream HTTP',delivery.status);return json(res,502,{error:'We could not submit your inquiry. Please use the email option or try again.'});}
-   return json(res,200,{sent:true,reference:prior.id});
+   return json(res,200,{sent:true,reference});
  }catch(err){console.error('Inquiry delivery failed',err?.name);return json(res,502,{error:'Unable to confirm submission. Please email Dan directly with your brief.'});}
 }

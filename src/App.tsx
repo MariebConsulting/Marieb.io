@@ -20,8 +20,39 @@ const STARTERS: Record<Interest, string> = {
   idea: 'What are you trying to accomplish?',
 };
 
+type TurnstileAPI = { render: (target: HTMLElement, config: Record<string, unknown>) => string; execute: (id: string) => void; remove: (id: string) => void };
+type LiaisonConfig = { deliveryEnabled: boolean; configured: boolean; turnstile?: {siteKey: string; required: boolean} };
+let turnstileLoader: Promise<TurnstileAPI> | undefined;
+function loadTurnstile(): Promise<TurnstileAPI> {
+  const w=window as Window & { turnstile?: TurnstileAPI };
+  if(w.turnstile) return Promise.resolve(w.turnstile);
+  if(!turnstileLoader) turnstileLoader=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+    const fail=()=>{script.remove();turnstileLoader=undefined;reject(new Error('Verification is unavailable. Please retry or email Dan directly.'));};
+    const timeout=window.setTimeout(fail,12000);
+    script.onload=()=>{window.clearTimeout(timeout);if(w.turnstile)resolve(w.turnstile);else fail();};
+    script.onerror=()=>{window.clearTimeout(timeout);fail();}; document.head.appendChild(script);
+  });return turnstileLoader;
+}
+async function getTurnstileToken(siteKey: string): Promise<string> {
+  const api=await loadTurnstile();
+  const node=document.createElement('div');document.body.appendChild(node);
+  return new Promise((resolve,reject)=>{
+    let id:string|undefined;let done=false;
+    const finish=(err?:Error,token?:string)=>{if(done)return;done=true;window.clearTimeout(timer);if(id!==undefined)api.remove(id);node.remove();if(err)reject(err);else resolve(token||'');};
+    const fail=()=>finish(new Error('Verification could not be completed. Please try again or email Dan directly.'));
+    const timer=window.setTimeout(fail,25000);
+    try{id=api.render(node,{sitekey:siteKey,action:'marieb_liaison',execution:'execute',appearance:'interaction-only',callback:(token:string)=>finish(undefined,token),'error-callback':fail,'expired-callback':fail,'timeout-callback':fail});api.execute(id);}catch{fail();}
+  });
+}
 async function liaisonRequest(payload: object) {
-  const response = await fetch(LIAISON_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
+  const configResponse=await fetch(LIAISON_URL,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!configResponse.ok)throw new Error('Unable to connect. Please email Dan directly.');
+  const config:LiaisonConfig=await configResponse.json();
+  if(config.turnstile?.required&&!config.turnstile.siteKey)throw new Error('Verification is temporarily unavailable. Please email Dan directly.');
+  const turnstileToken=config.turnstile?.required?await getTurnstileToken(config.turnstile.siteKey):undefined;
+
+  const response = await fetch(LIAISON_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({...payload,turnstileToken}), signal: AbortSignal.timeout(30000) });
   const data = await response.json();
   if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Unable to connect. Try again or email Dan directly.');
   return data;
@@ -33,6 +64,7 @@ function InquiryForm() {
   const [draft, setDraft] = useState('');
   const [response, setResponse] = useState<LiaisonReply | null>(null);
   const [review, setReview] = useState(false);
+  const [plain,setPlain]=useState(false);
   const [brief, setBrief] = useState('');
   const [contact, setContact] = useState({ name: '', email: '', company: '' });
   const [approved, setApproved] = useState(false);
@@ -42,7 +74,7 @@ function InquiryForm() {
   const [honeypot, setHoneypot] = useState('');
   const chatRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight; }, [messages, busy]);
-  function reset() { setInterest(null); setMessages([]); setDraft(''); setResponse(null); setReview(false); setBrief(''); setContact({name:'',email:'',company:''}); setApproved(false); setError(''); setSent(false); setHoneypot(''); }
+  function reset() { setInterest(null); setMessages([]); setDraft(''); setResponse(null); setReview(false); setPlain(false); setBrief(''); setContact({name:'',email:'',company:''}); setApproved(false); setError(''); setSent(false); setHoneypot(''); }
   function choose(key: Interest) { setInterest(key); setMessages([{ role:'liaison', content:STARTERS[key] }]); setError(''); }
   async function talk(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -52,15 +84,15 @@ function InquiryForm() {
     try {
       const result = await liaisonRequest({action:'chat',area:interest,message:text,token:response?.token,website:honeypot}) as LiaisonReply;
       setMessages(prev=>[...prev,{role:'visitor',content:text},{role:'liaison',content:result.reply}]); setResponse(result); setDraft('');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to connect. Try again or email Dan directly.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to connect. You can still send a direct inquiry.'); }
     finally { setBusy(false); }
   }
-  function openReview() { if (!response) return; setBrief(response.summary); setReview(true); setApproved(false); setError(''); }
+  function openReview(direct=false) { if (!response&&!direct) return; setPlain(direct); const original=[response?.summary,...(!response?messages.filter(m=>m.role==='visitor').map(m=>m.content):[]),draft.trim()].filter(Boolean).join('\n');setBrief(original.slice(0,1800)); setReview(true); setApproved(false); setError(''); }
   async function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!response || !approved || busy || !response.deliveryEnabled || !e.currentTarget.reportValidity()) return;
+    if (!interest || (!plain&&!response) || !approved || busy || !e.currentTarget.reportValidity()) return;
     setError('');setBusy(true);
-    try { const result=await liaisonRequest({action:'submit',token:response.token,name:contact.name,email:contact.email,company:contact.company,summary:brief,approved:true,website:honeypot}); if (!result.sent) throw new Error('Submission not confirmed.');setSent(true); }
+    try { const result=await liaisonRequest({action:plain?'submit_plain':'submit',area:interest,token:plain?undefined:response?.token,name:contact.name,email:contact.email,company:contact.company,summary:brief,approved:true,website:honeypot}); if (!result.sent) throw new Error('Submission not confirmed.');setSent(true); }
     catch(err){setError(err instanceof Error?err.message:'Unable to confirm submission. Please email Dan directly.');}
     finally{setBusy(false)}
   }
@@ -69,12 +101,13 @@ function InquiryForm() {
   const mailto='mailto:dan@marieb.io?subject='+subject+(emailBody?'&body='+emailBody:'');
   return <section className="liaison" aria-label="Marieb project liaison">
     <div className="liaison-top"><div className="liaison-mark" aria-hidden="true">M.</div><div><strong>Marieb Project Liaison</strong><span>AI-assisted project discovery</span></div>{interest&&!busy&&!sent&&<button type="button" className="liaison-reset" onClick={reset}>Start over</button>}</div>
-    {sent?<div className="liaison-done" role="status"><h3>Thanks, {contact.name}.</h3><p>Your project inquiry has been submitted for Dan to review.</p><button type="button" className="btn primary" onClick={reset}>Start another inquiry</button></div>:!interest?<div className="liaison-start"><h3>What would you like to accomplish?</h3><div className="liaison-choices">{INTERESTS.map(item=><button key={item.key} type="button" onClick={()=>choose(item.key)}><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true">›</span></button>)}</div><p className="liaison-privacy">Powered by Grok. Please share business requirements only, not personal medical, recovery or legal case information.</p></div>:review?<form className="liaison-review" onSubmit={send}><h3>Review your project brief</h3><p className="liaison-privacy">Edit the summary before sharing it with Dan. Contact information is collected separately from the AI conversation.</p><label>Project brief<textarea value={brief} onChange={e=>setBrief(e.target.value)} required maxLength={1800} rows={5}/></label><label>Name<input value={contact.name} onChange={e=>setContact({...contact,name:e.target.value})} autoComplete="name" required maxLength={120} placeholder="Your name"/></label><label>Email<input value={contact.email} onChange={e=>setContact({...contact,email:e.target.value})} autoComplete="email" type="email" required maxLength={200} placeholder="you@company.com"/></label><label>Company (optional)<input value={contact.company} onChange={e=>setContact({...contact,company:e.target.value})} autoComplete="organization" maxLength={150}/></label><label className="liaison-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={e=>setHoneypot(e.target.value)}/></label>
-    {response?.deliveryEnabled?<><label className="liaison-consent"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} required/><span>I agree to share this brief and my contact details with Marieb so Dan can respond.</span></label><button className="btn primary" type="submit" disabled={!approved||busy}>{busy?'Submitting…':'Send project brief'}</button></>:<a className="btn primary" href={mailto}>Email project brief to Dan</a>}
+    {sent?<div className="liaison-done" role="status"><h3>Thanks, {contact.name}.</h3><p>Your project inquiry has been submitted for Dan to review.</p><button type="button" className="btn primary" onClick={reset}>Start another inquiry</button></div>:!interest?<div className="liaison-start"><h3>What would you like to accomplish?</h3><div className="liaison-choices">{INTERESTS.map(item=><button key={item.key} type="button" onClick={()=>choose(item.key)}><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true">›</span></button>)}</div><p className="liaison-privacy">AI assistance powered by Grok. Please share business requirements only, not personal medical, recovery or legal case information.</p></div>:review?<form className="liaison-review" onSubmit={send}><h3>{plain?'Send your project inquiry':'Review your project brief'}</h3><p className="liaison-privacy">{plain?'Describe your project directly. This inquiry does not use Grok.':'Edit the summary before sharing it with Dan. Contact information is collected separately from the AI conversation.'}</p><label>Project brief<textarea value={brief} onChange={e=>setBrief(e.target.value)} required maxLength={1800} rows={5}/></label><label>Name<input value={contact.name} onChange={e=>setContact({...contact,name:e.target.value})} autoComplete="name" required maxLength={120} placeholder="Your name"/></label><label>Email<input value={contact.email} onChange={e=>setContact({...contact,email:e.target.value})} autoComplete="email" type="email" required maxLength={200} placeholder="you@company.com"/></label><label>Company (optional)<input value={contact.company} onChange={e=>setContact({...contact,company:e.target.value})} autoComplete="organization" maxLength={150}/></label><label className="liaison-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={e=>setHoneypot(e.target.value)}/></label>
+    {(plain||response?.deliveryEnabled)?<><label className="liaison-consent"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} required/><span>I agree to share this brief and my contact details with Marieb so Dan can respond.</span></label><button className="btn primary" type="submit" disabled={!approved||busy}>{busy?'Submitting…':'Send project brief'}</button></>:<a className="btn primary" href={mailto}>Email project brief to Dan</a>}
     <button type="button" className="liaison-back" disabled={busy} onClick={()=>{setReview(false);setApproved(false);setError('')}}>Continue conversation</button>
     </form>:<div className="liaison-conversation"><div className="liaison-chat" ref={chatRef} role="log" aria-live="polite" aria-label="Project conversation">{messages.map((message,index)=><div key={index} className={'liaison-bubble '+(message.role==='liaison'?'assistant':message.role)}><span>{message.role==='liaison'?'Marieb':'You'}</span><p>{message.content}</p></div>)}{busy&&<div className="liaison-bubble assistant"><p>Thinking…</p></div>}</div>
     {(response?.turns ?? 0)<6&&<form className="liaison-compose" onSubmit={talk}><label className="sr-only" htmlFor="liaison-message">Your response</label><textarea id="liaison-message" rows={2} maxLength={1100} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Describe your idea or ask a question…" required disabled={busy}/><button aria-label="Send message" className="btn primary" disabled={busy||!draft.trim()} type="submit">Send</button></form>}
-    {response&&<button className={response.ready?'btn primary liaison-review-button':'liaison-back'} type="button" disabled={busy} onClick={openReview}>Review and send project brief</button>}
+    {response&&<button className={response.ready?'btn primary liaison-review-button':'liaison-back'} type="button" disabled={busy} onClick={()=>openReview()}>Review and send project brief</button>}
+    <button type="button" className="liaison-back" disabled={busy} onClick={()=>openReview(true)}>Send inquiry without AI</button>
     <p className="liaison-privacy">Share business requirements only. Do not include private medical, recovery or legal case details.</p>
     </div>}
     {error&&<p className="liaison-error" role="alert">{error}</p>}

@@ -20,3 +20,18 @@ test('chat, consent, recipient-gate, send, origin and input validation',async()=
  process.env.LEAD_DELIVERY_ENABLED='true';const sentReq=makeReq(lead);sentReq.headers['x-vercel-forwarded-for']='192.0.2.11';const sent=await call(sentReq);assert.equal(sent.statusCode,200);assert.equal(sent.body.sent,true);assert.equal(formCalls,1);
  }finally{globalThis.fetch=originalFetch;delete process.env.LEAD_DELIVERY_ENABLED}
 })
+test('direct inquiries work without Grok; Turnstile rejects absent, wrong and replayed verification',async()=>{
+ let grokCalls=0,formCalls=0,checks=0;
+ delete process.env.XAI_API_KEY;process.env.LEAD_DELIVERY_ENABLED='true';process.env.TURNSTILE_SITE_KEY='PUBLIC_TEST';process.env.TURNSTILE_SECRET_KEY='SECRET_TEST';
+ globalThis.fetch=async(url,options)=>{if(url.includes('siteverify')){checks++;const body=JSON.parse(options.body);assert.equal(body.secret,'SECRET_TEST');const valid=body.response==='valid'&&checks===2;return new Response(JSON.stringify({success:valid,hostname:'marieb.io',action:'marieb_liaison'}))}if(url.includes('formspree.io')){formCalls++;assert.equal(JSON.parse(options.body).source,'Marieb Direct Inquiry');return new Response('{}',{status:200})}grokCalls++;throw Error('Unexpected upstream')};
+ try{
+ const make=(body,ip)=>{const req=makeReq(body);req.headers['x-vercel-forwarded-for']=ip;return req};
+ const lead={action:'submit_plain',area:'manufacturer',name:'Test',email:'test@example.com',summary:'Product guide',approved:true};
+ const health=await call(makeReq(null,undefined,'GET'));assert.equal(health.body.configured,false);assert.deepEqual(health.body.turnstile,{siteKey:'PUBLIC_TEST',required:true});assert(!JSON.stringify(health.body).includes('SECRET_TEST'));
+ assert.equal((await call(make(lead,'192.0.2.20'))).statusCode,403);
+ assert.equal((await call(make({...lead,turnstileToken:'bad'},'192.0.2.21'))).statusCode,403);
+ assert.equal((await call(make({...lead,turnstileToken:'valid'},'192.0.2.22'))).statusCode,200);
+ assert.equal((await call(make({...lead,turnstileToken:'valid'},'192.0.2.23'))).statusCode,403);
+ assert.equal(formCalls,1);assert.equal(grokCalls,0);
+ }finally{globalThis.fetch=originalFetch;delete process.env.LEAD_DELIVERY_ENABLED;delete process.env.TURNSTILE_SITE_KEY;delete process.env.TURNSTILE_SECRET_KEY;process.env.XAI_API_KEY='TEST-ONLY'}
+})
