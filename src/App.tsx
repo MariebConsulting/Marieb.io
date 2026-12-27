@@ -1,120 +1,72 @@
 /// <reference types="vite/client" />
 import React, { useEffect, useRef, useState } from 'react';
 
-const LIAISON_URL = 'https://marieb-liaison.vercel.app/api/liaison';
+const INQUIRY_ENDPOINT = 'https://formspree.io/f/mykkzlvy';
 const INTERESTS = [
-  { key: 'custom', label: 'Custom software', hint: 'Build an application around a problem.' },
-  { key: 'pool', label: 'PoolPro solutions', hint: 'Improve pool business operations.' },
-  { key: 'manufacturer', label: 'Product intelligence', hint: 'Simplify a complex product or process.' },
-  { key: 'recovery', label: 'Recovery software', hint: 'Explore organizational integrations.' },
-  { key: 'idea', label: 'Something else', hint: 'Tell us what you have in mind.' },
+  'Custom software',
+  'PoolPro solutions',
+  'Manufacturer / product applications',
+  'The Big Book Chat integrations',
+  'Something else',
 ] as const;
-type Interest = typeof INTERESTS[number]['key'];
-type LiaisonMessage = { role: 'visitor' | 'liaison'; content: string };
-type LiaisonReply = { reply: string; summary: string; token: string; ready: boolean; turns: number; deliveryEnabled: boolean };
-const STARTERS: Record<Interest, string> = {
-  custom: 'What task or process would you like to make easier?',
-  pool: 'What is the biggest friction point in your pool business right now?',
-  manufacturer: 'What product or technical information is difficult for your customers or team to use?',
-  recovery: 'What organizational workflow would you like to improve? Please keep the discussion about the software, not individual cases.',
-  idea: 'What are you trying to accomplish?',
-};
-
-type TurnstileAPI = { render: (target: HTMLElement, config: Record<string, unknown>) => string; execute: (id: string) => void; remove: (id: string) => void };
-type LiaisonConfig = { deliveryEnabled: boolean; configured: boolean; turnstile?: {siteKey: string; required: boolean} };
-let turnstileLoader: Promise<TurnstileAPI> | undefined;
-function loadTurnstile(): Promise<TurnstileAPI> {
-  const w=window as Window & { turnstile?: TurnstileAPI };
-  if(w.turnstile) return Promise.resolve(w.turnstile);
-  if(!turnstileLoader) turnstileLoader=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
-    const fail=()=>{script.remove();turnstileLoader=undefined;reject(new Error('Verification is unavailable. Please retry or email Dan directly.'));};
-    const timeout=window.setTimeout(fail,12000);
-    script.onload=()=>{window.clearTimeout(timeout);if(w.turnstile)resolve(w.turnstile);else fail();};
-    script.onerror=()=>{window.clearTimeout(timeout);fail();}; document.head.appendChild(script);
-  });return turnstileLoader;
-}
-async function getTurnstileToken(siteKey: string): Promise<string> {
-  const api=await loadTurnstile();
-  const node=document.createElement('div');document.body.appendChild(node);
-  return new Promise((resolve,reject)=>{
-    let id:string|undefined;let done=false;
-    const finish=(err?:Error,token?:string)=>{if(done)return;done=true;window.clearTimeout(timer);if(id!==undefined)api.remove(id);node.remove();if(err)reject(err);else resolve(token||'');};
-    const fail=()=>finish(new Error('Verification could not be completed. Please try again or email Dan directly.'));
-    const timer=window.setTimeout(fail,25000);
-    try{id=api.render(node,{sitekey:siteKey,action:'marieb_liaison',execution:'execute',appearance:'interaction-only',callback:(token:string)=>finish(undefined,token),'error-callback':fail,'expired-callback':fail,'timeout-callback':fail});api.execute(id);}catch{fail();}
-  });
-}
-async function liaisonRequest(payload: object) {
-  const configResponse=await fetch(LIAISON_URL,{cache:'no-store',signal:AbortSignal.timeout(10000)});
-  if(!configResponse.ok)throw new Error('Unable to connect. Please email Dan directly.');
-  const config:LiaisonConfig=await configResponse.json();
-  if(config.turnstile?.required&&!config.turnstile.siteKey)throw new Error('Verification is temporarily unavailable. Please email Dan directly.');
-  const turnstileToken=config.turnstile?.required?await getTurnstileToken(config.turnstile.siteKey):undefined;
-
-  const response = await fetch(LIAISON_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({...payload,turnstileToken}), signal: AbortSignal.timeout(30000) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Unable to connect. Try again or email Dan directly.');
-  return data;
-}
+type Interest = typeof INTERESTS[number];
 
 function InquiryForm() {
-  const [interest, setInterest] = useState<Interest | null>(null);
-  const [messages, setMessages] = useState<LiaisonMessage[]>([]);
-  const [draft, setDraft] = useState('');
-  const [response, setResponse] = useState<LiaisonReply | null>(null);
-  const [review, setReview] = useState(false);
-  const [plain,setPlain]=useState(false);
-  const [brief, setBrief] = useState('');
-  const [contact, setContact] = useState({ name: '', email: '', company: '' });
-  const [approved, setApproved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
-  const [honeypot, setHoneypot] = useState('');
-  const chatRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight; }, [messages, busy]);
-  function reset() { setInterest(null); setMessages([]); setDraft(''); setResponse(null); setReview(false); setPlain(false); setBrief(''); setContact({name:'',email:'',company:''}); setApproved(false); setError(''); setSent(false); setHoneypot(''); }
-  function choose(key: Interest) { setInterest(key); setMessages([{ role:'liaison', content:STARTERS[key] }]); setError(''); }
-  async function talk(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const text = draft.trim();
-    if (!interest || !text || busy || (response?.turns ?? 0) >= 6) return;
-    setBusy(true); setError('');
-    try {
-      const result = await liaisonRequest({action:'chat',area:interest,message:text,token:response?.token,website:honeypot}) as LiaisonReply;
-      setMessages(prev=>[...prev,{role:'visitor',content:text},{role:'liaison',content:result.reply}]); setResponse(result); setDraft('');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to connect. You can still send a direct inquiry.'); }
-    finally { setBusy(false); }
+  const [interest, setInterest] = useState<Interest | ''>('');
+  const [details, setDetails] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
+  const [phase,setPhase] = useState<'details'|'review'|'sent'>('details');
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [honeypot,setHoneypot] = useState('');
+  const summary = [
+    'Interest: '+interest,
+    'Name: '+name.trim(),
+    'Email: '+email.trim(),
+    company.trim() && 'Company: '+company.trim(),
+    'Project / question: '+details.trim()
+  ].filter(Boolean).join('\n');
+  const subject = 'Marieb.io | '+(interest||'New inquiry');
+  const mailto = 'mailto:dan@marieb.io?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(interest?summary:'');
+  function reset(){setPhase('details');setInterest('');setDetails('');setName('');setEmail('');setCompany('');setHoneypot('');setError('');}
+  function review(event: React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!interest||!details.trim()||!name.trim()||!email.trim()||!event.currentTarget.reportValidity())return;
+    setError('');setPhase('review');
   }
-  function openReview(direct=false) { if (!response&&!direct) return; setPlain(direct); const original=[response?.summary,...(!response?messages.filter(m=>m.role==='visitor').map(m=>m.content):[]),draft.trim()].filter(Boolean).join('\n');setBrief(original.slice(0,1800)); setReview(true); setApproved(false); setError(''); }
-  async function send(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!interest || (!plain&&!response) || !approved || busy || !e.currentTarget.reportValidity()) return;
-    setError('');setBusy(true);
-    try { const result=await liaisonRequest({action:plain?'submit_plain':'submit',area:interest,token:plain?undefined:response?.token,name:contact.name,email:contact.email,company:contact.company,summary:brief,approved:true,website:honeypot}); if (!result.sent) throw new Error('Submission not confirmed.');setSent(true); }
-    catch(err){setError(err instanceof Error?err.message:'Unable to confirm submission. Please email Dan directly.');}
-    finally{setBusy(false)}
+  async function send(){
+    if(busy||phase!=='review'||!interest||!name.trim()||!email.trim()||!details.trim())return;
+    setBusy(true);setError('');
+    try{
+      const response=await fetch(INQUIRY_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name:name.trim(),email:email.trim(),company:company.trim(),interest,friction:details.trim(),summary,subject,source:'Marieb.io guided inquiry',_gotcha:honeypot}),signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw new Error('Submission failed');
+      setPhase('sent');
+    }catch{setError('Unable to confirm submission. Try again or email Dan directly below.');}
+    finally{setBusy(false);}
   }
-  const subject=encodeURIComponent('Marieb.io | New project inquiry');
-  const emailBody=encodeURIComponent([contact.name&&'Name: '+contact.name,contact.email&&'Email: '+contact.email,contact.company&&'Company: '+contact.company,interest&&'Interest: '+INTERESTS.find(x=>x.key===interest)?.label,brief||response?.summary||draft].filter(Boolean).join('\n'));
-  const mailto='mailto:dan@marieb.io?subject='+subject+(emailBody?'&body='+emailBody:'');
-  return <section className="liaison" aria-label="Marieb project liaison">
-    <div className="liaison-top"><div className="liaison-mark" aria-hidden="true">M.</div><div><strong>Marieb Project Liaison</strong><span>AI-assisted project discovery</span></div>{interest&&!busy&&!sent&&<button type="button" className="liaison-reset" onClick={reset}>Start over</button>}</div>
-    {sent?<div className="liaison-done" role="status"><h3>Thanks, {contact.name}.</h3><p>Your project inquiry has been submitted for Dan to review.</p><button type="button" className="btn primary" onClick={reset}>Start another inquiry</button></div>:!interest?<div className="liaison-start"><h3>What would you like to accomplish?</h3><div className="liaison-choices">{INTERESTS.map(item=><button key={item.key} type="button" onClick={()=>choose(item.key)}><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true">›</span></button>)}</div><p className="liaison-privacy">AI assistance powered by Grok. Please share business requirements only, not personal medical, recovery or legal case information.</p></div>:review?<form className="liaison-review" onSubmit={send}><h3>{plain?'Send your project inquiry':'Review your project brief'}</h3><p className="liaison-privacy">{plain?'Describe your project directly. This inquiry does not use Grok.':'Edit the summary before sharing it with Dan. Contact information is collected separately from the AI conversation.'}</p><label>Project brief<textarea value={brief} onChange={e=>setBrief(e.target.value)} required maxLength={1800} rows={5}/></label><label>Name<input value={contact.name} onChange={e=>setContact({...contact,name:e.target.value})} autoComplete="name" required maxLength={120} placeholder="Your name"/></label><label>Email<input value={contact.email} onChange={e=>setContact({...contact,email:e.target.value})} autoComplete="email" type="email" required maxLength={200} placeholder="you@company.com"/></label><label>Company (optional)<input value={contact.company} onChange={e=>setContact({...contact,company:e.target.value})} autoComplete="organization" maxLength={150}/></label><label className="liaison-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={e=>setHoneypot(e.target.value)}/></label>
-    {(plain||response?.deliveryEnabled)?<><label className="liaison-consent"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} required/><span>I agree to share this brief and my contact details with Marieb so Dan can respond.</span></label><button className="btn primary" type="submit" disabled={!approved||busy}>{busy?'Submitting…':'Send project brief'}</button></>:<a className="btn primary" href={mailto}>Email project brief to Dan</a>}
-    <button type="button" className="liaison-back" disabled={busy} onClick={()=>{setReview(false);setApproved(false);setError('')}}>Continue conversation</button>
-    </form>:<div className="liaison-conversation"><div className="liaison-chat" ref={chatRef} role="log" aria-live="polite" aria-label="Project conversation">{messages.map((message,index)=><div key={index} className={'liaison-bubble '+(message.role==='liaison'?'assistant':message.role)}><span>{message.role==='liaison'?'Marieb':'You'}</span><p>{message.content}</p></div>)}{busy&&<div className="liaison-bubble assistant"><p>Thinking…</p></div>}</div>
-    {(response?.turns ?? 0)<6&&<form className="liaison-compose" onSubmit={talk}><label className="sr-only" htmlFor="liaison-message">Your response</label><textarea id="liaison-message" rows={2} maxLength={1100} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Describe your idea or ask a question…" required disabled={busy}/><button aria-label="Send message" className="btn primary" disabled={busy||!draft.trim()} type="submit">Send</button></form>}
-    {response&&<button className={response.ready?'btn primary liaison-review-button':'liaison-back'} type="button" disabled={busy} onClick={()=>openReview()}>Review and send project brief</button>}
-    <button type="button" className="liaison-back" disabled={busy} onClick={()=>openReview(true)}>Send inquiry without AI</button>
-    <p className="liaison-privacy">Share business requirements only. Do not include private medical, recovery or legal case details.</p>
-    </div>}
+  return <section className="liaison simple-intake" aria-label="Contact Marieb">
+    <div className="liaison-top"><div className="liaison-mark" aria-hidden="true">M.</div><div><strong>Start a conversation</strong><span>Tell Dan a little about your project.</span></div></div>
+    {phase==='sent'?<div className="liaison-done" role="status"><h3>Thanks, {name.trim()}.</h3><p>Your inquiry has been submitted for Dan to review.</p><button type="button" className="btn primary" onClick={reset}>Send another inquiry</button></div>:phase==='review'?<div className="liaison-review">
+      <h3>Ready to send?</h3>
+      <div className="intake-summary"><dl><div><dt>Interest</dt><dd>{interest}</dd></div><div><dt>From</dt><dd>{name.trim()} · {email.trim()}{company.trim()?' · '+company.trim():''}</dd></div><div><dt>Project / question</dt><dd>{details.trim()}</dd></div></dl></div>
+      <p className="liaison-privacy">This summary will be emailed to Dan with your contact details so he can respond.</p>
+      <button type="button" className="btn primary" onClick={send} disabled={busy}>{busy?'Sending…':'Email Dan'}</button>
+      <button type="button" className="liaison-back" disabled={busy} onClick={()=>{setPhase('details');setError('')}}>Edit details</button>
+    </div>:<form className="liaison-review" onSubmit={review}>
+      <label>What are you interested in?<select value={interest} onChange={e=>setInterest(e.target.value as Interest)} required><option value="" disabled>Select an area</option>{INTERESTS.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
+      <label>What can we help you with?<textarea value={details} onChange={e=>setDetails(e.target.value)} rows={3} required maxLength={1500} placeholder="A problem to solve, an idea, or a quick question…"/></label>
+      <div className="intake-contact"><label>Name<input value={name} onChange={e=>setName(e.target.value)} autoComplete="name" required maxLength={120} placeholder="Your name"/></label><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required maxLength={200} placeholder="you@company.com"/></label></div>
+      <label>Company (optional)<input value={company} onChange={e=>setCompany(e.target.value)} autoComplete="organization" maxLength={150} placeholder="Company name"/></label>
+      <label className="liaison-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={e=>setHoneypot(e.target.value)}/></label>
+      <button type="submit" className="btn primary">Review inquiry</button>
+      <p className="liaison-privacy">Please share business requirements only, not personal medical, recovery or legal case information.</p>
+    </form>}
     {error&&<p className="liaison-error" role="alert">{error}</p>}
-    <div className="liaison-footer"><span>Prefer to contact Dan directly?</span><a href={mailto}>dan@marieb.io ↗</a></div>
+    <div className="liaison-footer"><span>Prefer a direct email?</span><a href={mailto}>dan@marieb.io ↗</a></div>
   </section>;
 }
-
 
 const POOLPRO_SLIDES = [
   { image: 'route-dispatch.webp', title: 'Route dispatch', alt: 'PoolPro desktop route dispatch and mobile technician dashboard with sample service stops.' },
@@ -178,6 +130,7 @@ export default function MariebSite() {
 
 .liaison{min-width:0;border:1px solid #43605e;border-radius:14px;background:#1d3037;overflow:hidden;color:#e8f2ef;box-shadow:0 22px 55px #0002}.liaison-top{padding:18px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #43605e}.liaison-mark{width:39px;height:39px;flex:none;display:grid;place-items:center;background:#bde5d3;color:#142e28;font-size:23px;font-weight:800;border-radius:8px}.liaison-top strong,.liaison-top span{display:block}.liaison-top strong{font-size:15px}.liaison-top span{font-size:12px;color:#b6c8c3;margin-top:3px}.liaison-reset{margin-left:auto;color:#bde5d3;background:none;border:none;cursor:pointer;font-size:12px;white-space:nowrap}.liaison-start,.liaison-review,.liaison-conversation,.liaison-done{padding:20px;display:grid;gap:14px;min-width:0}.liaison h3{font-size:20px;line-height:1.3;margin:0;color:white}.liaison-choices{display:grid;gap:8px}.liaison-choices button{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;border:1px solid #45645f;border-radius:8px;padding:12px 14px;background:#243d43;color:#fff;font:inherit;cursor:pointer;transition:background .2s,border .2s}.liaison-choices button:hover,.liaison-choices button:focus-visible{background:#2d4b4e;border-color:#bde5d3}.liaison-choices strong,.liaison-choices small{display:block}.liaison-choices strong{font-size:14px}.liaison-choices small{color:#b9d0ca;font-size:12px;margin-top:3px}.liaison-choices button>span:last-child{font-size:22px;color:#bde5d3}.liaison .liaison-privacy{font-size:12px;color:#b6c8c3;line-height:1.5;margin:0}.liaison-footer{padding:14px 20px;border-top:1px solid #43605e;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:#b6c8c3}.liaison-footer a,.liaison-back{color:#bde5d3;font-weight:600}.liaison-back{background:none;border:0;text-align:left;padding:4px 0;cursor:pointer;font-size:14px}.liaison-chat{display:flex;flex-direction:column;gap:12px;max-height:340px;overflow:auto;min-height:90px;padding-right:4px}.liaison-bubble{padding:12px 14px;max-width:92%;border-radius:10px;background:#29454b;overflow-wrap:anywhere}.liaison-bubble.visitor{align-self:flex-end;background:#d3eae0;color:#17332b}.liaison-bubble>span{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;opacity:.8}.liaison .liaison-bubble p{font-size:14px;line-height:1.55;margin:4px 0 0;color:inherit;white-space:pre-wrap}.liaison-compose{display:flex;align-items:stretch;gap:8px}.liaison-compose textarea{flex:1;min-width:0}.liaison input:not([type=checkbox]),.liaison textarea{font:inherit;font-size:14px;line-height:1.5;width:100%;background:#f6faf8;border:1px solid #a9c4bb;border-radius:7px;padding:10px 12px;color:#182b28;resize:vertical}.liaison-review label{font-size:13px;color:#e1efea;display:grid;gap:5px;font-weight:600}.liaison-review .liaison-consent{display:flex;font-weight:400;align-items:flex-start;gap:8px;line-height:1.5}.liaison-consent input{width:16px;height:16px;flex:none;margin-top:3px;accent-color:#129775}.liaison .btn{justify-content:center;text-align:center}.liaison .btn:disabled{opacity:.55;cursor:not-allowed}.liaison .liaison-error{margin:0 20px 16px;background:#462c2b;color:#ffdcd5;padding:10px 12px;border-radius:6px;font-size:13px}.liaison .liaison-honeypot,.liaison .sr-only{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.liaison-done p{color:#cbded8}.liaison button:focus-visible,.liaison a:focus-visible,.liaison textarea:focus-visible,.liaison input:focus-visible{outline:2px solid #bde5d3;outline-offset:2px}@media(max-width:480px){.liaison-top,.liaison-start,.liaison-review,.liaison-conversation,.liaison-done,.liaison-footer{padding:15px}.liaison-compose{flex-wrap:wrap}.liaison-compose .btn{width:100%}.liaison-chat{max-height:300px}}
 
+.simple-intake select{font:inherit;font-size:14px;width:100%;color:#182b28;background:#f6faf8;border:1px solid #a9c4bb;border-radius:7px;padding:10px 12px;min-width:0}.intake-contact{display:grid;grid-template-columns:1fr 1fr;gap:12px}.intake-contact label{min-width:0}.intake-summary{background:#29454b;border:1px solid #45645f;padding:15px;border-radius:8px}.intake-summary dl{margin:0;display:grid;gap:14px}.intake-summary dt{font-size:12px;font-weight:700;color:#bde5d3;margin-bottom:4px}.intake-summary dd{margin:0;color:#f2faf7;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.simple-intake select:focus-visible{outline:2px solid #bde5d3;outline-offset:2px}@media(max-width:480px){.intake-contact{grid-template-columns:1fr}}
 `}</style>
 <header className="shell" id="top">
 <div className="wrap">
@@ -221,7 +174,7 @@ export default function MariebSite() {
 <span id="behind" className="alias" /><section className="section wrap about" id="about"><div><div className="tag">About Marieb</div><h2 className="headline">Built by people who understand the work.</h2><p>Marieb brings hands-on industry experience together with software engineering and applied AI. Our roots are in the swimming pool industry, but our work reaches wherever specialized expertise can make technology more useful.</p></div><div className="proof"><strong>Field experience meets technical curiosity.</strong><p>Founded by Daniel Epple, Marieb is an independent software studio developing its own products and selected custom systems.</p><p className="small">Industry knowledge · Product development · Applied intelligence</p></div></section>
 <section className="wrap industry" id="solutions"><span id="use-cases" className="alias" /><details id="capabilities"><summary>Explore industry expertise and selected capabilities</summary><p>Marieb's swimming pool and outdoor living experience informs our work in operational software, knowledge systems, manufacturing and field workflows, commercial integration and regulatory guidance.</p><div className="caplinks"><a href="https://lineguide.poolpro.chat" target="_blank" rel="noopener noreferrer">LineGuide</a><a href="https://coveragent.poolpro.chat" target="_blank" rel="noopener noreferrer">CoverAgent</a><a href="https://poolpro.chat" target="_blank" rel="noopener noreferrer">PoolPro.chat</a></div></details></section>
 <span id="pricing" className="alias" /><span id="contact" className="alias" />
-<section className="contactsection" id="engage"><div className="wrap cta"><div><h2>Let's build something useful.</h2><p>Tell our project liaison what you’re trying to solve. It will help clarify your idea and prepare a brief for Dan to review.</p></div><InquiryForm /></div></section>
+<section className="contactsection" id="engage"><div className="wrap cta"><div><h2>Let's build something useful.</h2><p>Tell us what you have in mind. A few details are all we need to start the conversation.</p></div><InquiryForm /></div></section>
 </main>
 <footer className="footer"><div className="wrap foot"><a className="logo" href="#top">Marieb<span>.io</span></a><span>© 2026 Marieb. Intelligence, applied.</span><a href="#engage">Contact Marieb</a></div></footer>
 <dialog className="modal" ref={dialogRef} onClick={e => { if (e.target === dialogRef.current) dialogRef.current?.close(); }}>
