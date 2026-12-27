@@ -33,6 +33,40 @@ function InquiryForm() {
   </form>;
 }
 
+const POOLPRO_SLIDES = [
+  { image: 'route-dispatch.webp', title: 'Route dispatch', alt: 'PoolPro desktop route dispatch and mobile technician dashboard with sample service stops.' },
+  { image: 'operations.webp', title: 'Business operations', alt: 'PoolPro administration dashboard and customer service accounts with sample data.' },
+  { image: 'mobile-technician.webp', title: 'Technician workflow', alt: 'PoolPro mobile daily dashboard and assigned route with sample stops.' },
+  { image: 'next-stop.webp', title: 'Next-stop navigation', alt: 'Illustrative PoolPro next-service-stop screen and map navigation handoff with fictional route.' },
+];
+
+function PoolProGallery() {
+  const track = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const go = (index: number) => {
+    const el = track.current;
+    if (!el) return;
+    const next = Math.max(0, Math.min(POOLPRO_SLIDES.length - 1, index));
+    el.scrollTo({ left: el.clientWidth * next, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    setActive(next);
+  };
+  return <div className="pool-gallery" role="region" aria-label="PoolPro product gallery">
+    <div className="pool-gallery-track" ref={track} tabIndex={0}
+      onScroll={() => { const el = track.current; if (el && el.clientWidth) setActive(Math.max(0, Math.min(POOLPRO_SLIDES.length - 1, Math.round(el.scrollLeft / el.clientWidth)))); }}
+      onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(active + (e.key === 'ArrowLeft' ? -1 : 1)); } }}>
+      {POOLPRO_SLIDES.map(slide => <div className="pool-gallery-slide" key={slide.image}><img src={'/images/poolpro/' + slide.image} alt={slide.alt} width={1800} height={1125} loading="lazy" decoding="async" draggable={false} /></div>)}
+    </div>
+    <div className="pool-gallery-controls">
+      <button type="button" aria-label="Previous PoolPro screenshot" disabled={active === 0} onClick={() => go(active - 1)}>‹</button>
+      <div className="pool-gallery-center">
+        <span aria-live="polite">{POOLPRO_SLIDES[active].title}</span>
+        <div className="pool-gallery-dots">{POOLPRO_SLIDES.map((slide, i) => <button type="button" key={slide.image} aria-label={'View ' + slide.title} aria-current={i === active ? 'true' : undefined} onClick={() => go(i)}><i /></button>)}</div>
+      </div>
+      <button type="button" aria-label="Next PoolPro screenshot" disabled={active === POOLPRO_SLIDES.length - 1} onClick={() => go(active + 1)}>›</button>
+    </div>
+  </div>;
+}
+
 export default function MariebSite() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -56,6 +90,9 @@ export default function MariebSite() {
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .cta{align-items:start;display:grid;grid-template-columns:1fr 1fr;gap:56px}.inquiry{display:grid;gap:13px;background:#1d3037;border:1px solid #42605e;padding:24px;border-radius:10px}.inquiry label{display:grid;gap:6px;font-size:14px;color:#d2e3de;font-weight:500}.inquiry input,.inquiry textarea{width:100%;padding:10px 12px;color:#f5f8f6;background:#14252b;border:1px solid #506763;border-radius:5px;font-size:16px;font-family:inherit}.inquiry textarea{min-height:102px;resize:vertical}.inquiry input:focus,.inquiry textarea:focus{outline:2px solid #69c2aa;outline-offset:1px}.inquiry .hint{font-size:12px;color:#b5c7c4;margin:0;line-height:1.5}.inquiry .result{font-size:14px;color:#c0f3db;margin:0}.inquiry .result.error{color:#ffcbc5}.inquiry .btn{justify-self:start}.inquiry .btn:disabled{opacity:.6;transform:none}.industry{padding:0 0 68px}.industry details{border:1px solid var(--line);border-radius:10px;background:white;padding:18px 23px}.industry summary{font-weight:650;cursor:pointer;color:#276a59;font-size:17px}.industry details p{color:var(--muted);margin:12px 0}.industry .caplinks{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;font-weight:600;color:#286958}.industry .caplinks a:hover{text-decoration:underline}.alias{height:0;display:block;overflow:hidden}.footer .foot{font-size:13px}.modalbox{max-height:calc(100vh - 40px);overflow:auto}.modalbox ul{list-style:disc}.modalbox .btn{display:inline-flex}.inquiry .required{font-size:12px;color:#c3d7ce}.sectionhead h2,.split h2,.hero h1,.titleline h3,.method h3,.about h2,.cta h2{font-family:var(--sans)}@media(max-width:850px){.cta{grid-template-columns:1fr;gap:25px}.industry{padding-bottom:48px}}@media(max-width:480px){.inquiry{padding:17px}.industry details{padding:15px}}
+
+.pool-feature{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:stretch}.pool-feature .content{justify-content:center;padding:34px 34px}.pool-feature .links{margin-top:6px;gap:20px}.pool-feature .pool-cta{padding:12px 16px;background:#19292b;color:#fff;text-decoration:none}.pool-feature .pool-cta:hover{background:#296456}.pool-feature .titleline{flex-wrap:wrap}.pool-gallery{background:#122536;min-width:0;display:flex;flex-direction:column;justify-content:center}.pool-gallery-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;width:100%;touch-action:pan-x pan-y}.pool-gallery-track::-webkit-scrollbar{display:none}.pool-gallery-track:focus-visible{outline:3px solid #8bcdbb;outline-offset:-3px}.pool-gallery-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}.pool-gallery-slide img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:contain}.pool-gallery-controls{display:flex;align-items:center;justify-content:space-between;padding:5px 13px 9px;gap:10px;border-top:1px solid #ffffff16;color:#edf4f8;background:#112331}.pool-gallery-controls>button{flex:0 0 42px;height:42px;border:1px solid #64798a;border-radius:7px;background:#1d3445;color:white;font-size:30px;line-height:1;cursor:pointer}.pool-gallery-controls>button:disabled{opacity:.3;cursor:default}.pool-gallery-center{display:flex;flex-direction:column;align-items:center;font-size:13px;font-weight:600;line-height:1.5;min-width:0}.pool-gallery-dots{display:flex;gap:1px}.pool-gallery-dots button{display:grid;place-items:center;width:30px;height:23px;padding:0;border:0;background:none;cursor:pointer}.pool-gallery-dots i{width:7px;height:7px;border-radius:10px;background:#687d8c}.pool-gallery-dots button[aria-current="true"] i{width:19px;background:#91c7f5}.pool-gallery-dots button:focus-visible{outline-offset:-2px}@media(max-width:850px){.pool-feature{display:flex;grid-column:auto}.pool-feature .content{padding:26px 27px}}@media(max-width:480px){.pool-feature .content{padding:23px 20px}.pool-gallery-controls{padding:5px 10px}.pool-gallery-center{font-size:12px}.pool-gallery-dots button{width:27px}}
+
 `}</style>
 <header className="shell" id="top">
 <div className="wrap">
@@ -75,15 +112,15 @@ export default function MariebSite() {
 <section className="section wrap" id="products">
 <div className="sectionhead"><div><div className="tag">Our products</div><h2>Different worlds.<br />One way of building.</h2></div><p>From managing a service business to making specialized knowledge easier to access, our products are built around the people who actually use them.</p></div>
 <div className="products">
-<article className="product">
-<div className="visual pool"><div className="visual-note">Illustrative interface</div><div className="window" aria-hidden="true"><div className="wbar"><i /><i /><i /><strong>PoolPro / Service operations</strong></div><div className="wbody"><div className="side"><strong>PoolPro</strong><div className="selected">Overview</div><div>Routes</div><div>Customers</div><div>Technicians</div><div>Reports</div></div><div className="panel"><div className="phead"><b>Today's operations</b><span>Service overview</span></div><div className="metrics"><div>Scheduled<b>24</b></div><div>Completed<b>16</b></div><div>Remaining<b>8</b></div></div><div className="trow head"><span>ROUTE</span><span>TECHNICIAN</span><span>STATUS</span></div><div className="trow"><span>North route</span><span>Team A</span><span className="done">In progress</span></div><div className="trow"><span>West route</span><span>Team B</span><span className="done">Complete</span></div><div className="trow"><span>South route</span><span>Team C</span><span>Scheduled</span></div></div></div></div></div>
-<div className="content"><div className="cat">Industry software</div><div className="titleline"><h3>PoolPro</h3><span className="state">Customer deployment</span></div><p>Service operations software built for swimming pool companies. Manage customers, routes and technician workflows in one place, with room to tailor the system to your business.</p><div className="links"><button type="button" onClick={() => dialogRef.current?.showModal()}>Explore PoolPro</button></div></div>
+<article className="product pool-feature">
+<PoolProGallery />
+<div className="content"><div className="cat">Industry software</div><div className="titleline"><h3>PoolPro</h3><span className="state">Customer deployment</span></div><p>Your operation. Your workflow. Your software. Manage recurring service, customer accounts, technician routes and daily operations through a configurable platform built for swimming pool companies.</p><div className="links"><a href="#engage" className="btn dark pool-cta">Request a demo</a><button type="button" onClick={() => dialogRef.current?.showModal()}>Explore PoolPro</button></div></div>
 </article>
 <article className="product">
 <div className="visual book"><div className="visual-note">Illustrative interface</div><div className="window" aria-hidden="true"><div className="wbar"><i /><i /><i /><strong>The Big Book Chat</strong></div><div className="wbody"><div className="side"><strong>The Big Book Chat</strong><div className="selected">New topic</div><div>Conversations</div><div>Saved</div><div>Daily reflection</div></div><div className="panel"><div className="phead"><b>Personal reflection</b></div><div className="quote">How can I practice acceptance when things don't go as planned?</div><div className="answer"><span>THE BIG BOOK CHAT</span>Consider the difference between what is yours to change and what is beyond your control. Where might you practice that distinction today?</div><div className="inputdemo">What's on your mind?</div></div></div></div></div>
 <div className="content"><div className="cat">Consumer software</div><div className="titleline"><h3>The Big Book Chat</h3><span className="state">Live</span></div><p>An independent conversational application for exploring A.A. literature, practicing personal reflection and considering how its principles apply to everyday life.</p><div className="links"><a href="https://thebigbookchat.com" target="_blank" rel="noopener noreferrer">Visit website</a><a href="https://thebigbook.chat" target="_blank" rel="noopener noreferrer">Open application</a></div></div>
 </article>
-<article className="product wide">
+<article className="product">
 <div className="visual cover"><div className="visual-note">Illustrative interface</div><div className="window" aria-hidden="true"><div className="wbar"><i /><i /><i /><strong>CoverAgent / Smart owners manual</strong></div><div className="wbody"><div className="side"><strong>CoverAgent</strong><div className="selected">Owners guide</div><div>Operation</div><div>Maintenance</div><div>Troubleshooting</div><div>Safety</div></div><div className="panel"><div className="phead"><b>Automatic pool covers</b></div><div className="manualbox"><strong>Operating your cover</strong><small>Everyday use and care</small></div><div className="manualbox"><strong>Maintenance & troubleshooting</strong><small>Find the guidance you need</small></div><div className="manualbox"><strong>Safety and seasonal considerations</strong><small>Know your system</small></div></div></div></div></div>
 <div className="content"><div className="cat">Knowledge systems</div><div className="titleline"><h3>CoverAgent</h3><span className="state neutral">Product demo</span></div><p>A digital owner's guide for automatic pool covers, designed to make product information, operation and troubleshooting more accessible to homeowners.</p><div className="links"><a href="https://coveragent.poolpro.chat" target="_blank" rel="noopener noreferrer">Explore CoverAgent</a></div></div>
 </article>
